@@ -39,6 +39,12 @@ variable "rate_cohorts" {
   default     = "study"
 }
 
+variable "cloudresearch_completion_code" {
+  description = "CLOUDRESEARCH_COMPLETION_CODE: the completion code set in the CloudResearch Connect project, shown to a crowd rater who finishes their batch. Empty turns /crowd off (docs/RATING.md)."
+  type        = string
+  default     = ""
+}
+
 # --- step 1, read only ---------------------------------------------------------------
 
 variable "step1_bucket" {
