@@ -1,16 +1,48 @@
 # Rating: how step 2 works
 
-**Decided 2026-10-22:** step 2's raters are trained team members, not participants. **Connected 2026-11-05:** the rating screen is the UI prototype, fed by the app. Each rater gets a batch of four recordings the app picks, watches or listens to one at a time, and scores the participant on that scenario's construct items, with an example for every score of 2 to 5. What is still open is listed at the end.
+**Decided 2026-10-22:** step 2's raters are trained team members, not participants. **Connected 2026-11-05:** the rating screen is the UI prototype, fed by the app. Each rater gets a batch of four recordings the app picks, watches or listens to one at a time, and scores the participant on that scenario's construct items, with an example for every score of 2 to 5. **Added for #22:** raters recruited on CloudResearch Connect sign in with their Connect participant id alone ([Crowd raters](#crowd-raters-from-cloudresearch-connect)). What is still open is listed at the end.
 
 ## The rater's path
 
-1. A researcher creates the rater and gets a one-time link (below).
+1. A researcher creates the rater and gets a one-time link (below). A crowd rater instead opens the Connect study link, which makes their rater account ([below](#crowd-raters-from-cloudresearch-connect)).
 2. The rater opens the link once. The app sets a signed, HttpOnly session cookie (12 hours) and redirects to `/rate`, so the token leaves the address bar.
 3. `/rate` is the rating screen ([`static/rater/rate.html`](../static/rater/rate.html)). On a first visit it asks the app for a **batch** (`POST /api/batch`): up to four recordings, the four stages in the side menu, opened in order.
 4. Each stage: the recording, the transcript (click a time to jump there), the scenario's five or six questions one at a time, 1 Never to 5 Consistently. A score of 2 to 5 needs an example: a participant line from the transcript, a clip of the recording, or, when the recording is a video, a screenshot (Add a screenshot under the video keeps the moment showing). The app stores a screenshot as its moment in seconds, not as an image; the page draws the small still from the recording, and a researcher gets the same frame from step 1's `webcam.webm` at that second. Answers are saved to the app as a draft as the rater goes; a reload, or another browser, resumes.
-5. A review page, then Submit. A recording is submitted once, and only after the ones before it. After the last, the rater gets a **completion code** (`RFR-XXXX-XXXX`), and can ask for another batch.
+5. A review page, then Submit. A recording is submitted once, and only after the ones before it. After the last, the rater gets a **completion code** (`RFR-XXXX-XXXX`), and can ask for another batch. A crowd rater gets the Connect project's code instead, and has one batch only.
 
 A rater who recognises a participant is told to stop and contact the study team.
+
+## Crowd raters from CloudResearch Connect
+
+Connect sends a crowd rater to the study with only their Connect participant id. Nobody creates them by hand:
+
+- **Opening the study link makes the rater.** `/crowd?participantId=…` makes a rater with id `CR-` plus 16 hex digits taken from a digest of the participant id (`crowd_rater` in [`server/rating.py`](../server/rating.py)). The record `raters/CR-….json` keeps the participant id (`cloudresearch_participant_id`) so a researcher can match it to Connect. The cookie, the object keys and the rating screen carry only the `CR-` id. The app then sets the same 12-hour session cookie a team rater's link sets and redirects to `/rate`, and the screen asks for the batch the usual way.
+- **Coming back is the same rater.** The same participant id always gives the same `CR-` id, and the record is written create-only, so a second visit, another browser, or two tabs at once all sign in to the one account and resume its batch and drafts. There is no second account.
+- **One batch, ending with the Connect code.** A crowd rater gets one batch. When it is done, the screen shows `CLOUDRESEARCH_COMPLETION_CODE`, the code set in the Connect project, and does not offer "Rate more recordings". `POST /api/batch` refuses a second batch (409). Team raters still get a random `RFR-` code and may ask for more batches.
+- **Off until configured.** While `CLOUDRESEARCH_COMPLETION_CODE` is empty (or not letters, digits, `-` and `_`), `/crowd` answers 404 and makes nobody, so a crowd rater can never finish without a code Connect accepts.
+- **Same guards as `/start`.** The id is checked with step 1's `normalize_participant_key`. An empty id, an unreplaced placeholder or a malformed id gets a page that sends the rater back to Connect, and no account is made. A link preview, a prefetch or a scanner gets a Continue page and no account; the person presses Continue. The access log drops the id's value (`server/logsafe.py`).
+- **The participant id is the sign-in.** Anyone who knows a Connect participant id can open that rater's batch, the same as on `/start`. Rater ids starting `CR-` are reserved: `POST /api/raters` refuses them.
+
+Steps to run a crowd round:
+
+1. **In Connect**, set up the project with a completion code, and use this study URL. Connect replaces the placeholder with each participant's id; check the placeholder's spelling against the project's URL-parameter settings:
+
+   ```
+   https://rater.ai-ready-workforce.ai.cornell.edu/crowd?participantId={%PARTICIPANT_ID%}
+   ```
+
+2. **On the deployed site**, set the same code in `infra/terraform/terraform.tfvars`, in a commit, and deploy as for any setting ([`OPERATIONS.md`](OPERATIONS.md)):
+
+   ```hcl
+   cloudresearch_completion_code = "THE-CONNECT-CODE"
+   ```
+
+   Also check `rate_cohorts` is `study`. Locally, put `CLOUDRESEARCH_COMPLETION_CODE=…` in `.env`.
+3. **Try it once** with a made-up id: open `/crowd?participantId=testcrowd01` in a browser, rate the batch, and check the code at the end matches Connect's. Then remove the test rater's records (`raters/CR-…`, its `assignments/`, `drafts/`, `ratings/` and `slots/` entries), or they hold four slots.
+4. **Launch in Connect.** Each participant's `cloudresearch_participant_id` and progress are in `GET /api/raters`. Each batch's code is in `/api/assignments?rater_id=CR-…`.
+5. **To close the study,** empty the setting again: `/crowd` then makes nobody new. A crowd rater already in the middle of a batch can still finish it, and their stored code is still shown.
+
+A crowd rater who finds nothing to rate (every recording given out twice) sees "Nothing to rate right now". Size the Connect project to the work: two ratings for each rateable recording (`/api/coverage`), four to a batch.
 
 ## Which recordings a rater gets
 
@@ -53,7 +85,7 @@ This app's bucket, under prefixes `server/store.py` and `infra/terraform/storage
 
 | Prefix | One object per | Holds |
 |---|---|---|
-| `raters/` | rater | id, display name, SHA-256 of the link token, active |
+| `raters/` | rater | id, display name, SHA-256 of the link token, active; for a crowd rater, `source: cloudresearch` and the Connect participant id instead of a token |
 | `assignments/<rater>/` | rating code | the step 1 references (participant key, session id, run id, cohort), batch, stage, scenario, construct, completion code, status, done_at |
 | `slots/<session id>/` | rating given out | which rater and code took the first or second rating of a recording |
 | `drafts/<rater>/` | rating code | autosaved scores, examples and comments; overwritten on every save |
@@ -103,8 +135,8 @@ Against step 1's own sessions instead: `SOURCE_DIR=../relational-fluency/data RA
 ## Still open
 
 1. **How many raters.** Two ratings per recording, and no rater twice on one participant, means at least eight raters. Batches per rater are unlimited.
-2. **Abandoned batches.** A slot is held from the moment a batch is given out. A rater who stops keeps their recordings from anyone else; there is no expiry or hand-back yet (by hand: delete their unrated assignment and its slot).
-3. **The completion code.** The screen still says "Paste it into CloudResearch Connect to finish", as the prototype did; team raters signing in with a link have nowhere to paste it. Keep, reword or drop.
+2. **Abandoned batches.** A slot is held from the moment a batch is given out. A rater who stops keeps their recordings from anyone else; there is no expiry or hand-back yet (by hand: delete their unrated assignment and its slot). Crowd raters who leave a Connect task unfinished make this more likely.
+3. **The completion code for team raters.** Crowd raters paste the Connect code into Connect (above). Team raters signing in with a link see the same "Paste it into CloudResearch Connect to finish" with a random `RFR-` code, and have nowhere to paste it. Keep, reword or drop for them.
 4. **Item permission.** Showing the ESCI items to raters is a licensing question for the study team.
 5. **IRB.** Whether the protocol covers raters streaming webcam video in the browser.
 6. **Sign-in.** A per-rater link today; Cornell sign-in would replace `rater_for_token`.

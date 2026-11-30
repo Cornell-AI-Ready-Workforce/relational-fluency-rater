@@ -19,7 +19,7 @@
        scanner or carries no usable participant key gets this instead of a
        record; a person presses Continue, which POSTs the same parameters.
        Same rule as relational-fluency's /start. -->
-  <form class="card" method="post" action="/start" aria-labelledby="h">
+  <form class="card" method="post" action="/{{action}}" aria-labelledby="h">
     <h2 id="h">Continue to the study</h2>
     <p class="body">{{message}}</p>
     {{hidden}}

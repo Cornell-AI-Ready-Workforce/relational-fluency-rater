@@ -6,6 +6,14 @@ WHO RATES. Trained team raters, not participants (decided 2026-10-22, after the
 signed, HttpOnly cookie and the token leaves the address bar. Everything after
 that is keyed by the cookie.
 
+CROWD RATERS (#22). Raters recruited on CloudResearch Connect arrive on the
+study link with only their Connect participant id (/crowd in app.py). The
+app makes them a rater on the spot, CROWD_PREFIX plus a digest of that id,
+so the same person coming back is the same rater and never a second one.
+They get ONE batch, and its completion code is the Connect project's own
+(CLOUDRESEARCH_COMPLETION_CODE), which Connect checks; a team rater's is a
+random one per batch. Crowd sign-in is off while that setting is empty.
+
 WHAT A RATER GETS. A BATCH of four recordings the app picks itself, the four
 stages of the rating screen, opened in order; a completion code once all four
 are submitted. The picking rules (allocate_batch):
@@ -82,6 +90,10 @@ class NoWork(RatingError):
     """Nothing left this rater may be given."""
 
 
+class BatchLimit(RatingError):
+    """This rater may not have another batch (a CloudResearch rater has one)."""
+
+
 def _now() -> float:
     return time.time()
 
@@ -105,6 +117,8 @@ def new_rater(store: RecordStore, rater_id: str, display_name: str = "") -> Tupl
     once and stored only as its digest."""
     if not valid_rater_id(rater_id):
         raise RatingError("rater_id must be 2-32 letters, digits, - or _")
+    if rater_id.upper().startswith(CROWD_PREFIX):
+        raise RatingError(f"rater ids starting {CROWD_PREFIX} are for CloudResearch raters")
     token = secrets.token_urlsafe(24)
     rec = {"kind": "rater", "schema": 1, "rater_id": rater_id,
            "display_name": (display_name or "").strip()[:80],
@@ -122,6 +136,50 @@ def list_raters(store: RecordStore) -> List[Dict[str, Any]]:
         if r.get("kind") == "rater":
             out.append(r)
     return sorted(out, key=lambda r: r.get("rater_id") or "")
+
+
+# --- crowd raters (CloudResearch Connect) ------------------------------------------------
+
+CROWD_PREFIX = "CR-"
+CROWD_SOURCE = "cloudresearch"
+# What a Connect project's completion code may be: plain enough to show on
+# the page and in a URL unescaped. Anything else is treated as not set.
+_COMPLETION_CODE_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def crowd_completion_code() -> Optional[str]:
+    """The Connect project's completion code, or None when crowd sign-in is off."""
+    raw = os.getenv("CLOUDRESEARCH_COMPLETION_CODE", "").strip()
+    return raw if _COMPLETION_CODE_RE.fullmatch(raw) else None
+
+
+def crowd_rater_id(participant_id: str) -> str:
+    """The rater id for a Connect participant: the same id every time, and the
+    participant id itself never in a cookie, an object key or a URL."""
+    h = hashlib.sha256(f"rf-rater-crowd\0{participant_id}".encode("utf-8")).hexdigest()
+    return CROWD_PREFIX + h[:16].upper()
+
+
+def crowd_rater(store: RecordStore, participant_id: str) -> Tuple[Dict[str, Any], bool]:
+    """(rater record, created) for a Connect participant id already judged
+    usable (conventions.normalize_participant_key). Create-only, so two tabs
+    opening the link at once still make one rater."""
+    rid = crowd_rater_id(participant_id)
+    rec = {"kind": "rater", "schema": 1, "rater_id": rid, "display_name": "",
+           "source": CROWD_SOURCE, "cloudresearch_participant_id": participant_id,
+           "active": True, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    if store.put(rater_key(rid), rec, create_only=True):
+        return rec, True
+    existing = store.get(rater_key(rid))
+    if not existing or existing.get("kind") != "rater":
+        raise RatingError("could not read the rater record")
+    return existing, False
+
+
+def is_crowd(store: RecordStore, rater_id: str) -> bool:
+    if not rater_id.startswith(CROWD_PREFIX) or not valid_rater_id(rater_id):
+        return False
+    return (store.get(rater_key(rater_id)) or {}).get("source") == CROWD_SOURCE
 
 
 def public_rater(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -243,17 +301,25 @@ _ALLOCATE = threading.Lock()
 
 
 def allocate_batch(store: RecordStore, source, rater_id: str,
-                   rng: Optional[random.Random] = None) -> List[Dict[str, Any]]:
+                   rng: Optional[random.Random] = None, *,
+                   completion: Optional[str] = None,
+                   max_batches: Optional[int] = None) -> List[Dict[str, Any]]:
     """The rater's open batch, or a new one when they have none open.
 
     A new batch is up to STAGES_PER_BATCH recordings, each of a different
     participant and of none this rater has had before. Fewer when fewer are
-    left; NoWork when there are none."""
+    left; NoWork when there are none. `completion` is the code the batch ends
+    with (a random one when None); with `max_batches`, BatchLimit once the
+    rater has had that many."""
     with _ALLOCATE:
         mine = list_assignments(store, rater_id)
         open_batch = current_batch(mine)
         if open_batch and not batch_done(open_batch):
             return open_batch
+        if max_batches is not None and open_batch and \
+                (open_batch[0]["data"].get("batch") or 0) >= max_batches:
+            raise BatchLimit("You have rated your set of recordings. "
+                             "Your completion code is on the rating screen.")
         seen = {a["step1"]["participant_key"] for a in mine}
         counts = slot_counts(store)
         cohorts = rate_cohorts()
@@ -263,7 +329,7 @@ def allocate_batch(store: RecordStore, source, rater_id: str,
         (rng or random.SystemRandom()).shuffle(pool)
         pool.sort(key=lambda e: counts.get(e["session_id"], 0))  # stable: random among equals
         batch = max([a["data"].get("batch") or 0 for a in mine], default=0) + 1
-        code_for_batch = completion_code()
+        code_for_batch = completion or completion_code()
         chosen: List[Dict[str, Any]] = []
         for e in pool:
             if len(chosen) == STAGES_PER_BATCH:
