@@ -23,15 +23,25 @@ def test_shape():
     assert [v for v, _ in items.SCALE] == [1, 2, 3, 4, 5]
 
 
-def test_keys_and_labels_match_step1_scenarios():
-    yaml = pytest.importorskip("yaml")
+# A step 1 scenario with no esci_items is not scored against the instrument:
+# CS1 (customer_service, relational-fluency#311) is a practice scenario, "not a
+# Study 1 encounter", which no participant is served by the study's assignment.
+# Such a scenario is not rated here, so its construct has no items in this app
+# and its encounters are never given out (construct_for_scenario is None).
+
+def _step1_specs(yaml):
     specs = sorted((OLD_REPO / "scenarios" / "v3").glob("*.yaml"))
     if not specs:
         pytest.skip(f"step 1 scenarios not at {OLD_REPO}")
+    return [(p, yaml.safe_load(p.read_text(encoding="utf-8"))) for p in specs]
+
+
+def test_keys_and_labels_match_step1_scenarios():
+    yaml = pytest.importorskip("yaml")
     theirs = {}
-    for p in specs:
-        d = yaml.safe_load(p.read_text(encoding="utf-8"))
-        theirs.setdefault(d["construct"], {}).update(d.get("esci_items") or {})
+    for _, d in _step1_specs(yaml):
+        if d.get("esci_items"):
+            theirs.setdefault(d["construct"], {}).update(d["esci_items"])
     ours = {c: {k: label for k, label, _ in rows} for c, rows in items.ITEMS.items()}
     assert set(ours) == set(theirs)
     for c in ours:
@@ -50,9 +60,6 @@ def test_scenario_construct():
 
 def test_scenario_construct_matches_step1_scenarios():
     yaml = pytest.importorskip("yaml")
-    specs = sorted((OLD_REPO / "scenarios" / "v3").glob("*.yaml"))
-    if not specs:
-        pytest.skip(f"step 1 scenarios not at {OLD_REPO}")
-    for p in specs:
-        d = yaml.safe_load(p.read_text(encoding="utf-8"))
-        assert items.construct_for_scenario(d["id"]) == d["construct"], p.name
+    for p, d in _step1_specs(yaml):
+        rated = d["construct"] if d.get("esci_items") else None
+        assert items.construct_for_scenario(d["id"]) == rated, p.name

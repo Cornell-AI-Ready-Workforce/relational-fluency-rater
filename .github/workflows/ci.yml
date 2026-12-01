@@ -27,12 +27,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: relational-fluency-rater
-      # Public repository; read-only checkout for the parity tests.
+      # Private repository: a read-only token (secret RF_PHASE1_READ) for the parity tests.
       - uses: actions/checkout@v5
         with:
           repository: Cornell-AI-Ready-Workforce/relational-fluency
           ref: main
           path: relational-fluency
+          token: ${{ secrets.RF_PHASE1_READ }}
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
