@@ -700,6 +700,8 @@ h1, h2, h3 { letter-spacing: -0.011em; }
   $('view-msg').hidden = true;
   const N = STAGES.length;
   let COMPLETION_CODE = BATCH.completion_code || '';
+  // Whether this rater may ask for another batch: not a CloudResearch rater, who has one.
+  const MORE = BATCH.more !== false;
   // How many examples an answer needs.
   const needed = (score) => (score === '1' ? 0 : 1);
   const ANCHORS = { 1: 'Never', 2: 'Rarely', 3: 'Sometimes', 4: 'Often', 5: 'Consistently' };
@@ -1557,9 +1559,9 @@ h1, h2, h3 { letter-spacing: -0.011em; }
       $('rv-next').addEventListener('click', (ev) => openStage(+ev.currentTarget.dataset.i));
     } else {
       $('rv-h').textContent = allDoneTitle();
-      $('rv-done').innerHTML = `<div class="card done-card"><p>Your completion code:</p><div class="code-row"><span class="code" id="rvdone-code">${COMPLETION_CODE}</span><button class="btn" type="button" id="rvdone-copy">Copy code</button></div><p>Paste it into CloudResearch Connect to finish.</p><p class="copy-help" id="rvdone-help" hidden></p></div><div class="card done-card"><p>Have time for more? You can rate another set of recordings.</p><button class="btn" type="button" id="rv-more">Rate more recordings</button><p class="err" id="rv-more-err" role="alert" hidden></p></div>`;
+      $('rv-done').innerHTML = `<div class="card done-card"><p>Your completion code:</p><div class="code-row"><span class="code" id="rvdone-code">${COMPLETION_CODE}</span><button class="btn" type="button" id="rvdone-copy">Copy code</button></div><p>Paste it into CloudResearch Connect to finish.</p><p class="copy-help" id="rvdone-help" hidden></p></div>` + (MORE ? `<div class="card done-card"><p>Have time for more? You can rate another set of recordings.</p><button class="btn" type="button" id="rv-more">Rate more recordings</button><p class="err" id="rv-more-err" role="alert" hidden></p></div>` : '');
       $('rvdone-copy').addEventListener('click', (ev) => copyCode(ev.currentTarget, $('rvdone-code'), $('rvdone-help')));
-      $('rv-more').addEventListener('click', moreRecordings);
+      if (MORE) $('rv-more').addEventListener('click', moreRecordings);
     }
     if (!listed) return;
     $('rv-list').innerHTML = order().map((bank, pos) => {

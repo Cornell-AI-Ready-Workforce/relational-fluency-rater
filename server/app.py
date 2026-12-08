@@ -258,11 +258,12 @@ def _page(name: str, **fill: str) -> str:
     return text
 
 
-def _check_page(p: Dict[str, Any], message: str) -> HTMLResponse:
+def _check_page(p: Dict[str, Any], message: str, action: str = "start") -> HTMLResponse:
     hidden = "".join(
         f'<input type="hidden" name="{k}" value="{html.escape(str(v), quote=True)}" />'
         for k, v in p.items() if k != "request" and v is not None)
-    return HTMLResponse(_page("start.html", message=html.escape(message), hidden=hidden),
+    return HTMLResponse(_page("start.html", message=html.escape(message), hidden=hidden,
+                              action=action),
                         headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
@@ -436,6 +437,15 @@ def _rater_notice(heading: str, message: str, status_code: int = 200) -> HTMLRes
                         status_code=status_code, headers=_NO_STORE)
 
 
+def _signed_in(request: Request, rater_id: str) -> RedirectResponse:
+    """Sets the session cookie and sends the rater to /rate, off the sign-in URL."""
+    resp = RedirectResponse("/rate", status_code=303)
+    resp.set_cookie(_rating.COOKIE, _rating.cookie_value(rater_id, _session_secret()),
+                    max_age=_rating.SESSION_SECONDS, httponly=True, samesite="lax",
+                    secure=request.url.scheme == "https", path="/")
+    return resp
+
+
 @app.get("/rate", response_class=HTMLResponse)
 def rate_home(request: Request, token: Optional[str] = Query(None)):
     if token:
@@ -443,11 +453,7 @@ def rate_home(request: Request, token: Optional[str] = Query(None)):
         if rater is None:
             return _rater_notice("Rater sign-in",
                                  "That link is not valid. Ask the study team for a new one.", 401)
-        resp = RedirectResponse("/rate", status_code=303)
-        resp.set_cookie(_rating.COOKIE, _rating.cookie_value(rater["rater_id"], _session_secret()),
-                        max_age=_rating.SESSION_SECONDS, httponly=True, samesite="lax",
-                        secure=request.url.scheme == "https", path="/")
-        return resp
+        return _signed_in(request, rater["rater_id"])
     rid = _rater_from(request)
     if not rid:
         return _rater_notice("Rater sign-in", "Open the link the study team gave you to start rating.")
@@ -456,26 +462,94 @@ def rate_home(request: Request, token: Optional[str] = Query(None)):
     return HTMLResponse(page, headers=_NO_STORE)
 
 
+# --- crowd raters from CloudResearch Connect (#22) ------------------------------------------
+#
+# The Connect project's study URL is
+#
+#   https://rater.ai-ready-workforce.ai.cornell.edu/crowd?participantId={%PARTICIPANT_ID%}
+#
+# Opening it makes the participant a rater (server/rating.py crowd_rater) or
+# finds the one they already are, sets the same session cookie a team rater's
+# link does, and sends them to /rate, where the screen asks for their batch.
+# Off (404) while CLOUDRESEARCH_COMPLETION_CODE is unset: a crowd rater must
+# never finish without a code Connect accepts. A link preview or scanner gets
+# the Continue page and creates nobody, the same rule as /start. The id is
+# judged by step 1's normalize_participant_key; the access log drops it
+# (server/logsafe.py) and nothing here prints it.
+
+_CROWD_CLOSED = ("This study link is not open", "There is nothing to rate here right now. "
+                 "Return to CloudResearch Connect.")
+
+
+def _crowd(p: Dict[str, Any], *, confirmed: bool):
+    request: Request = p["request"]
+    if _rating.crowd_completion_code() is None:
+        return _rater_notice(*_CROWD_CLOSED, status_code=404)
+    raw = p.get("participantId") or p.get("pid") or p.get("participant_id") or p.get("PROLIFIC_PID")
+    pkey, status = normalize_participant_key(raw)
+    if pkey is None:
+        print(f"  WARNING: /crowd got an unusable participant id ({status}). Check the Connect study URL.")
+        return _rater_notice("Your participant id is missing",
+                             "This link did not carry your CloudResearch participant id. Go back "
+                             "to CloudResearch Connect and open the study from there.", 400)
+    if not confirmed and _link_probe_reason(request):
+        return _check_page({k: v for k, v in p.items() if k in ("request", "participantId", "pid",
+                                                                 "participant_id", "PROLIFIC_PID")},
+                           "Press Continue to start rating.", action="crowd")
+    try:
+        rater, created = _rating.crowd_rater(_store.get_store(), pkey)
+    except Exception as exc:  # the bucket unreachable: say so, nothing else
+        print(f"  ERROR: could not sign in a crowd rater: {type(exc).__name__}: {exc}")
+        return _rater_notice("Please try again shortly",
+                             "The study is not reachable right now. Reload this page in a minute.", 503)
+    if not rater.get("active"):
+        return _rater_notice("This study is closed for you",
+                             "Contact the study team through CloudResearch Connect.", 403)
+    if created:
+        print(f"  crowd rater {rater['rater_id']} created")
+    return _signed_in(request, rater["rater_id"])
+
+
+@app.get("/crowd")
+def crowd(p: Dict[str, Any] = Depends(entry_params)):
+    return _crowd(p, confirmed=False)
+
+
+@app.post("/crowd")
+async def crowd_confirmed(request: Request):
+    p = await _form_or_query(request)
+    return await run_in_threadpool(_crowd, p, confirmed=True)
+
+
 @app.get("/api/batch")
 def api_batch(request: Request) -> dict:
-    """The rater's latest batch of recordings, or batch: null before the first."""
+    """The rater's latest batch of recordings, or batch: null before the first.
+    "more" says whether the rater may ask for another once it is done."""
     rid = _require_rater(request)
-    stages = _rating.current_batch(_rating.list_assignments(_store.get_store(), rid))
-    return {"rater_id": rid, **_rating.batch_view(stages)}
+    store = _store.get_store()
+    stages = _rating.current_batch(_rating.list_assignments(store, rid))
+    return {"rater_id": rid, **_rating.batch_view(stages), "more": not _rating.is_crowd(store, rid)}
 
 
 @app.post("/api/batch")
 def api_batch_new(request: Request) -> dict:
-    """The rater's open batch, or a new one when the last is done (or there is none)."""
+    """The rater's open batch, or a new one when the last is done (or there is none).
+    A CloudResearch rater gets one batch, ending with the Connect project's code."""
     rid = _require_rater(request)
+    store = _store.get_store()
+    crowd = _rating.is_crowd(store, rid)
+    completion = _rating.crowd_completion_code() if crowd else None
     try:
-        stages = _rating.allocate_batch(_store.get_store(), _source.get_source(), rid)
-    except _rating.NoWork as exc:
+        if crowd and completion is None and not _rating.list_assignments(store, rid):
+            raise _rating.NoWork(_CROWD_CLOSED[1])
+        stages = _rating.allocate_batch(store, _source.get_source(), rid, completion=completion,
+                                        max_batches=1 if crowd else None)
+    except _rating.RatingError as exc:  # NoWork, BatchLimit
         raise HTTPException(status_code=409, detail=str(exc))
     except Exception as exc:  # step 1 unreachable: say so, nothing else
         print(f"  ERROR: could not give {rid} a batch: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=503, detail="Recordings are unavailable right now; try again shortly.")
-    return {"rater_id": rid, **_rating.batch_view(stages)}
+    return {"rater_id": rid, **_rating.batch_view(stages), "more": not crowd}
 
 
 def _transcript_rows(session_id: str) -> Dict[str, Any]:
@@ -693,7 +767,9 @@ def api_raters_list(key: Optional[str] = Depends(researcher_key)) -> dict:
     out = []
     for r in _rating.list_raters(store):
         mine = _rating.list_assignments(store, r["rater_id"])
-        out.append({**_rating.public_rater(r), "assigned": len(mine),
+        out.append({**_rating.public_rater(r), "source": r.get("source") or "team",
+                    "cloudresearch_participant_id": r.get("cloudresearch_participant_id"),
+                    "assigned": len(mine),
                     "done": sum(a["data"]["status"] == "done" for a in mine),
                     "batches": len({a["data"].get("batch") for a in mine})})
     return {"raters": out, "count": len(out)}
