@@ -14,13 +14,15 @@
 #      never applies)
 #   4. tofu -chdir=infra/terraform apply tfplan.bin, then check /health "build"
 #
-# deployed: relational-fluency-rater-app:7 carries 88c3982 with
-#   RATE_COHORTS=unattributed (#38), applied 2026-11-14. Checked that day:
-#   https://rater.ai-ready-workforce.ai.cornell.edu/health answers
-#   "build":"88c3982"; a test rater's 317-second recording showed 0:07 / 0:07.
-#   This commit pins c1b02b5 (main with #40: a partial length from the
-#   browser is not taken as the recording's).
-container_image = "540586745717.dkr.ecr.us-east-1.amazonaws.com/relational-fluency-rater/app:c1b02b5"
+# deployed: production carries c1b02b5 (#41) with RATE_COHORTS=unattributed.
+#   Checked 2026-12-08: https://rater.ai-ready-workforce.ai.cornell.edu/health
+#   answers "build":"c1b02b5", active_sessions 0.
+#   This commit pins ba03ad7 (main with #43: CloudResearch crowd raters at
+#   /crowd; #44: identity.py re-copied from step 1 7c2361f, CS1 not rated).
+#   The pin alone: CLOUDRESEARCH_COMPLETION_CODE stays empty, so /crowd
+#   answers 404 and makes nobody until a later settings commit sets
+#   cloudresearch_completion_code.
+container_image = "540586745717.dkr.ecr.us-east-1.amazonaws.com/relational-fluency-rater/app:ba03ad7"
 
 # Retention: rater_data_retention_days defaults to 0 = no expiration rule. It is
 # the PI's decision; to expire records, set a positive number here, in a commit:
