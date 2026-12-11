@@ -88,7 +88,8 @@ def test_run_id_and_stored_key():
 
 
 # Computed with relational-fluency@885a862:server/identity.py (the last vector
-# with 7c2361f, which added the practice scenario's customer_service role). Step 1 calls
+# with 7c2361f, which added the practice scenario's customer_service role;
+# 3964ffe added dealer_onboarding for CS2). Step 1 calls
 # assign() with the participant RECORD id (p_<n>_<hex>; server/session.py:80),
 # not with the survey key, so that is the input a caller here must use too.
 @pytest.mark.parametrize("key,construct,name,role", [
@@ -98,6 +99,7 @@ def test_run_id_and_stored_key():
     ("", "teamwork", "Reese", "fourth member of the project team"),
     ("selftest1", "unknown_construct", "Reese", "team member"),
     ("selftest1", "customer_service", "Reese", "customer support specialist"),
+    ("selftest1", "dealer_onboarding", "Reese", "dealer onboarding specialist"),
 ])
 def test_identity_assign_vectors(key, construct, name, role):
     assert identity.assign(key, construct) == {
