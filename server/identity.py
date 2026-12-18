@@ -1,4 +1,4 @@
-# Provenance: copied verbatim from relational-fluency@3964ffe:server/identity.py.
+# Provenance: copied verbatim from relational-fluency@d0ad3e0:server/identity.py.
 # Everything below the end marker is the old file byte for byte;
 # tests/test_parity.py compares it with the old repository. Re-copy, do not edit.
 # --- end provenance ---
@@ -35,6 +35,7 @@ ROLES: Dict[str, str] = {
     "teamwork": "fourth member of the project team",
     "customer_service": "customer support specialist",
     "dealer_onboarding": "dealer onboarding specialist",
+    "team_projects": "member of the project team",
 }
 
 ORG = "a mid-sized company"
