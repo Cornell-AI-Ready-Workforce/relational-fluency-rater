@@ -42,7 +42,7 @@ def make_step1(root, participants=5, *, media=True):
             d = s / sid
             d.mkdir(parents=True)
             m = step1_fixture.manifest(sid, pk=pk, run_id=run, idx=i + 1, scenario=scen)
-            m["started_at"], m["ended_at"] = 1000.0, 1060.0
+            m["started_at"], m["ended_at"] = 1000.0, 1360.0
             (d / "manifest.json").write_text(json.dumps(m))
             rec = _record(("riley", "sam") if i == 0 else ("morgan",))
             rec["audio"] = {"participant": "user_audio.wav", "conversation": "conversation_audio.wav"}
@@ -262,7 +262,7 @@ def test_rating_screen_is_blind_and_asks_the_constructs_items(client):
     assert d["items"] == client.get(f"/api/rate/{code}").json()["items"]  # stable
     assert d["stage"] == 1 and d["stages"] == 4 and d["status"] == "assigned" and d["submitted"] is None
     assert d["media"] == {"kind": "audio", "url": f"/rate/{code}/media"}
-    assert d["duration"] == 60.0 and d["parts"] == 2
+    assert d["duration"] == 360.0 and d["parts"] == 2
     tr = d["transcript"]
     assert [x["part"] for x in tr] == [0, 0, 0, 0, 1]
     assert [x["t"] for x in tr] == [1.5, 5.0, 20.0, 30.0, 40.0]  # when said, else when transcribed

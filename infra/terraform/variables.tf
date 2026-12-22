@@ -39,6 +39,12 @@ variable "rate_cohorts" {
   default     = "study"
 }
 
+variable "rate_min_seconds" {
+  description = "RATE_MIN_SECONDS: the shortest step 1 encounter given out to raters, in seconds, from the manifest's started_at to ended_at. An encounter with either time missing is never given out."
+  type        = number
+  default     = 300
+}
+
 variable "cloudresearch_completion_code" {
   description = "CLOUDRESEARCH_COMPLETION_CODE: the completion code set in the CloudResearch Connect project, shown to a crowd rater who finishes their batch. Empty turns /crowd off (docs/RATING.md)."
   type        = string
