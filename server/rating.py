@@ -23,8 +23,9 @@ are submitted. The picking rules (allocate_batch):
     across batches, so a participant's four recordings, rated twice each, go
     to eight raters;
   - only encounters with a participant key, a scenario this app knows, a
-    cohort in RATE_COHORTS (default "study"), a recording with every voice in
-    it (not the participant's microphone alone) and a participant who spoke;
+    cohort in RATE_COHORTS (default "study"), at least RATE_MIN_SECONDS long
+    (default 300), a recording with every voice in it (not the participant's
+    microphone alone) and a participant who spoke;
   - the least-rated recordings first, at random among equals.
 
 A recording's ratings are counted by SLOTS, slots/<session_id>/<n>.json for
@@ -60,6 +61,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import random
 import re
@@ -78,6 +80,8 @@ SESSION_SECONDS = 12 * 3600
 COOKIE = "rf_rater"
 STAGES_PER_BATCH = 4
 RATINGS_PER_SESSION = 2
+# The shortest encounter given out, in seconds, unless RATE_MIN_SECONDS says otherwise.
+MIN_SECONDS_DEFAULT = 300.0
 # Letters and digits a person reads back without confusing them (no 0/O, 1/I/L).
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
@@ -273,12 +277,32 @@ def slot_counts(store: RecordStore) -> Dict[str, int]:
     return counts
 
 
+def min_seconds() -> float:
+    """RATE_MIN_SECONDS, or 300 when it is unset or not a number of 0 or more."""
+    try:
+        value = float(os.getenv("RATE_MIN_SECONDS", "").strip())
+    except ValueError:
+        return MIN_SECONDS_DEFAULT
+    return value if math.isfinite(value) and value >= 0 else MIN_SECONDS_DEFAULT
+
+
+def long_enough(encounter: Dict[str, Any]) -> bool:
+    """Whether the encounter ran for min_seconds(), from the manifest's started_at
+    to ended_at. False when either time is missing or is not a number."""
+    times = (encounter.get("started_at"), encounter.get("ended_at"))
+    if not all(isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t)
+               for t in times):
+        return False
+    return times[1] - times[0] >= min_seconds()
+
+
 def eligible(encounter: Dict[str, Any], cohorts: Tuple[str, ...]) -> bool:
     """Whether a step 1 encounter (a source.index() row) may be given out at all."""
     return (valid_stored_participant_key(encounter.get("participant_key"))
             and bool(encounter.get("run_id"))
             and encounter.get("cohort") in cohorts
-            and _items.construct_for_scenario(encounter.get("scenario")) is not None)
+            and _items.construct_for_scenario(encounter.get("scenario")) is not None
+            and long_enough(encounter))
 
 
 def completion_code() -> str:
