@@ -49,14 +49,14 @@ def test_normalize_participant_key_vectors(raw, expected):
 
 
 def test_cohort_vectors():
-    assert cv.COHORTS == ("study", "internal", "unattributed")
+    assert cv.COHORTS == ("study", "internal", "unattributed", "pilot", "demo")
     assert cv.known_cohorts() == cv.COHORTS
     assert cv.normalize_cohort(None) == "study"
     assert cv.normalize_cohort("") == "study"
     assert cv.normalize_cohort(" Internal\n") == "internal"
     assert cv.normalize_cohort("UNATTRIBUTED") == "unattributed"
     with pytest.raises(ValueError):
-        cv.normalize_cohort("pilot")
+        cv.normalize_cohort("banana")
 
 
 @pytest.mark.parametrize("sid,ok", [

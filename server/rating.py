@@ -235,11 +235,17 @@ def slot_key(session_id: str, n: int) -> str:
     return f"slots/{session_id}/{n}.json"
 
 
+#: Scored outside this app (pilot), or not recorded at all (demo). Naming one
+#: in RATE_COHORTS does not hand it out.
+NEVER_RATED = ("pilot", "demo")
+
+
 def rate_cohorts() -> Tuple[str, ...]:
     """The cohorts whose encounters are given out. "study" in production; a
     local test against step 1's own team runs adds "internal"."""
     raw = os.getenv("RATE_COHORTS", "study")
-    return tuple(c.strip() for c in raw.split(",") if c.strip())
+    return tuple(c.strip() for c in raw.split(",")
+                 if c.strip() and c.strip().lower() not in NEVER_RATED)
 
 
 def list_assignments(store: RecordStore, rater_id: str) -> List[Dict[str, Any]]:

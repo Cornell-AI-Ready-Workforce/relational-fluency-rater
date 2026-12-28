@@ -24,12 +24,12 @@ from typing import Optional, Tuple
 
 # The cohorts a run may be in. Every consumer — ?cohort= on /api/runs and
 # /api/sessions, the rating split, the analysis set — compares with ==, so a
-# cohort that is not one of these three is not "a different group", it is a run
+# cohort that is not one of these is not "a different group", it is a run
 # that no filter can name: it falls out of ?cohort=study AND ?cohort=internal at
 # once, so it is neither excluded from the dataset nor present in it. Round two
 # gated who may set the parameter and left the string alone, and 'Internal',
 # 'INTERNAL', ' internal ' and a newline-bearing one all landed on runs.
-COHORTS: Tuple[str, ...] = ("study", "internal", "unattributed")
+COHORTS: Tuple[str, ...] = ("study", "internal", "unattributed", "pilot", "demo")
 
 
 def known_cohorts() -> Tuple[str, ...]:
