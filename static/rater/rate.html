@@ -186,8 +186,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .clip-ctl { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .clip-tip { margin: -2px 0 0; font-size: 0.8125rem; color: var(--ink); }
 .clip-tip.warn { color: var(--warn); }
-.screen.snap::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: snap .35s ease-out; }
-@keyframes snap { from { opacity: .7; } to { opacity: 0; } }
 .qs { display: flex; align-items: center; gap: 8px; }
 .shot-img { height: 54px; width: auto; border-radius: 4px; border: 1px solid var(--line); background: var(--screen); flex: none; }
 
@@ -278,6 +276,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .why-box .lbl { color: var(--muted); font-size: 0.75rem; }
 .hint { margin: 0; color: var(--ink); }
 .hint.quiet { color: var(--muted); }
+.hint .key { color: var(--mark); font-weight: 600; white-space: nowrap; }
+/* While the open question still needs an example, the buttons that add one keep pulsing: a ring, then a rest. */
+@keyframes nudge { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mark) 55%, transparent); } 50%, to { box-shadow: 0 0 0 7px color-mix(in srgb, var(--mark) 0%, transparent); } }
+.watch.nudge .add-btn:not(.on), .watch.nudge #period:not([data-pending="true"]), .tour-demo > * { animation: nudge 2.2s ease-out infinite; }
 .quotes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .quotes li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; background: var(--mark-bg); border: 1px solid var(--mark); border-radius: var(--r-sm); padding: 2px 2px 2px 4px; }
 .quotes .go { border: 0; background: transparent; color: var(--mark); font: 500 0.75rem/1.5rem var(--mono); min-height: 24px; padding: 0 4px; cursor: pointer; border-radius: 4px; }
@@ -345,7 +347,8 @@ html:has(#tour[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
   .btn:active { transform: none; }
-  .screen.snap::after { animation: none; }
+  /* No pulse: a still ring marks the same buttons. */
+  .watch.nudge .add-btn:not(.on), .watch.nudge #period:not([data-pending="true"]), .tour-demo > * { animation: none; box-shadow: 0 0 0 3px var(--mark-bg); }
 }
 
 /* Forced colors (Windows contrast themes): let system colors through, keep state visible without color. */
@@ -538,7 +541,6 @@ h1, h2, h3 { letter-spacing: -0.011em; }
               <span class="clock mono" id="clock" aria-hidden="true">0:00 / 0:00</span>
               <span class="clip-ctl" id="clip-ctl" hidden>
                 <button class="btn" id="clip-cancel" type="button" hidden>Cancel<span class="sr"> clip</span></button>
-                <button class="btn markb" id="shot" type="button" hidden></button>
                 <button class="btn markb" id="period" type="button"></button>
               </span>
             </div>
@@ -557,8 +559,8 @@ h1, h2, h3 { letter-spacing: -0.011em; }
         <section class="rate card" id="rate-sec" tabindex="-1" aria-labelledby="rate-h">
           <h2 class="card-h" id="rate-h"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/></svg></span>Questions</h2>
           <div class="rate-intro">
-            <p>How often did the participant do each thing below? The participant is the person you are rating. The other speakers are characters.</p>
-            <p class="rule" id="rule">If you pick 2 to 5, add at least one example: a line the participant said, or a clip of them speaking.</p>
+            <p>How often did the participant, the person you're rating, do each thing below?</p>
+            <p class="rule" id="rule">If you pick 2 to 5, show us where you saw it with at least one example.</p>
           </div>
           <div class="where" aria-live="polite" aria-atomic="true">Question <b id="q-now">1</b> of <span id="q-total">5</span></div>
           <div class="items" id="items"></div>
@@ -630,7 +632,6 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     back: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     lock: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
     clip: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4v8M13.5 4v8M4.5 8h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-    shot: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1-1.5h4.6l1 1.5h2.2v7h-11z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8.8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
     stop: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/></svg>',
     play: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>',
     pause: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/></svg>',
@@ -705,7 +706,6 @@ h1, h2, h3 { letter-spacing: -0.011em; }
   // How many examples an answer needs.
   const needed = (score) => (score === '1' ? 0 : 1);
   const ANCHORS = { 1: 'Never', 2: 'Rarely', 3: 'Sometimes', 4: 'Often', 5: 'Consistently' };
-  const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   const allDoneTitle = () => (N === 1 ? 'Your recording is done' : `All ${N} recordings are done`);
   const ofN = () => (N > 1 ? ` <span class="of">of ${N}</span>` : '');
 
@@ -721,7 +721,8 @@ h1, h2, h3 { letter-spacing: -0.011em; }
   const selectable = (g, i) => !!g.turns[i] && g.turns[i].s === 'P' && !!g.turns[i].x;
   const whoOf = (g, tu) => tu.who;
 
-  /* ---------- Examples: one line (a turn index), a clip ({ a, b } in seconds) or a screenshot ({ s } in seconds) ---------- */
+  /* ---------- Examples: one line (a turn index) or a clip ({ a, b } in seconds). A screenshot ({ s } in seconds)
+     can no longer be added here, but one saved earlier still loads, shows and is sent back unchanged. ---------- */
   const isRange = (e) => typeof e === 'object' && e !== null && 'a' in e;
   const isShot = (e) => typeof e === 'object' && e !== null && 's' in e;
   const isLine = (e) => typeof e === 'number';
@@ -899,7 +900,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
   };
   // An example as the lists show it: its words, and for a screenshot the still beside them.
   const evHtml = (g, e) => (isShot(e) ? `<img class="shot-img" data-shot="${e.s}" alt="" hidden>` : '') + `<span>${esc(evText(g, e))}</span>`;
-  // Add buttons, the strip, Add a screenshot and Add a video clip only show while the open question needs an example.
+  // Add buttons, the strip and Add a video clip only show while the open question needs an example.
   const toolsOn = () => { const st = T(), v = st.answers[st.active]; return !st.submitted && !!v && v !== '1'; };
   let annBuf = [], annTimer = 0;
   function announce(text) {
@@ -1058,8 +1059,6 @@ h1, h2, h3 { letter-spacing: -0.011em; }
       ? ICON.stop + `<span>End clip</span><span class="sr"> that started at ${fmt(pending.a)}</span>`
       : ICON.clip + `<span>Add a video clip</span><span class="sr"> to question ${st.active + 1}</span>`;
     $('clip-cancel').hidden = !pending;
-    $('shot').hidden = !!pending || !isVideo();
-    $('shot').innerHTML = ICON.shot + `<span>Add a screenshot</span><span class="sr"> to question ${st.active + 1}</span>`;
   }
   function cancelPending(msg) {
     if (!pending) return;
@@ -1074,11 +1073,11 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     const { pos, a } = pending, b = st.t;
     pending = null; pause(); updateClipUI();
     if (Math.abs(b - a) < 1) {
-      const msg = 'That clip is under a second long. Press Add a video clip, let it play a few seconds, then press End clip.';
+      const msg = 'That clip was under a second, so let the next one play a few seconds before you press End clip.';
       tip(msg, true); announce(msg); renderBands(); return;
     }
     if (!clipLines(g, { a: Math.min(a, b), b: Math.max(a, b) }).length) {
-      const msg = "That clip doesn't include the participant speaking. Press Add a video clip where the participant is talking.";
+      const msg = "The participant doesn't speak in that clip, so press Add a video clip where they're talking.";
       tip(msg, true); announce(msg); renderBands(); return;
     }
     tip('');
@@ -1089,7 +1088,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     if (st.submitted) return;
     if (!pending) {
       if (st.t >= g.duration - 1) {
-        const msg = 'First go to where the moment starts: click the bar or a time in the transcript. Then press Add a video clip.';
+        const msg = 'Click the bar or a time in the transcript to go where the moment starts, then press Add a video clip.';
         tip(msg, true); announce(msg); return;
       }
       pending = { pos: st.active, a: st.t };
@@ -1114,9 +1113,8 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     announce(`Added the clip ${fmt(a)} to ${fmt(b)} to question ${pos + 1}.`);
     afterExampleChange(pos);
   }
-  /* ---------- Screenshots: Add a screenshot keeps the moment the video is showing ({ s } in seconds).
-     The app stores the moment, not a picture; the small still beside it is drawn here, from the recording. ---------- */
-  const isVideo = () => { const g = G(); return !!g.media && g.media.kind === 'video'; };
+  /* ---------- Screenshots saved earlier ({ s } in seconds). The app stores the moment, not a picture;
+     the small still beside it is drawn here, from the recording. ---------- */
   const stills = {}; // recording code + ':' + seconds -> a JPEG data URL, kept in this page only
   const stillKey = (g, s) => g.code + ':' + s;
   function frameOf(v) {
@@ -1128,7 +1126,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
       return c.toDataURL('image/jpeg', 0.7);
     } catch (e) { return ''; }
   }
-  // A second, silent player finds the stills the main one didn't take (after a reload), one at a time.
+  // A second, silent player finds each still, one at a time.
   let grab = null, grabUrl = '', grabChain = Promise.resolve();
   function stillAt(g, s) {
     const key = stillKey(g, s), url = g.media.url;
@@ -1153,24 +1151,6 @@ h1, h2, h3 { letter-spacing: -0.011em; }
       if (stills[key]) show(); else stillAt(g, s).then(show);
     });
   }
-  $('shot').addEventListener('click', () => {
-    const g = G(), st = T(), pos = st.active;
-    if (st.submitted || pending || !isVideo()) return;
-    const s = Math.round(Math.min(g.duration, Math.max(0, st.t)) * 10) / 10;
-    const list = st.sel[pos] || (st.sel[pos] = []);
-    if (list.some((x) => isShot(x) && x.s === s)) {
-      const msg = `The screenshot at ${fmt(s)} is already an example for question ${pos + 1}.`;
-      tip(msg, true); announce(msg); return;
-    }
-    const still = frameOf(media);
-    if (still) stills[stillKey(g, s)] = still;
-    list.push({ s }); sortEv(g, list);
-    const scr = $('screen');
-    scr.classList.remove('snap'); void scr.offsetWidth; scr.classList.add('snap');
-    tip(`Screenshot at ${fmt(s)} added to question ${pos + 1}.`);
-    announce(`Added the screenshot at ${fmt(s)} to question ${pos + 1}.`);
-    afterExampleChange(pos);
-  });
   function toggleLine(pos, k) {
     const g = G(), st = T();
     if (st.submitted || pos == null || pos >= NQ() || !selectable(g, k)) return;
@@ -1203,7 +1183,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     const g = G(), rows = [], parts = g.convs.length > 1;
     g.turns.forEach((tu, i) => {
       if (parts && (i === 0 || g.turns[i - 1].c !== tu.c)) rows.push(`<li class="part">Conversation ${tu.c + 1}</li>`);
-      const txt = tu.x ? esc(tu.x) : tu.s === 'P' ? 'No transcript for this line. To use it as an example, add a video clip.' : 'No transcript for this line.';
+      const txt = tu.x ? esc(tu.x) : tu.s === 'P' ? 'No transcript for this line, so add a video clip to use it as an example.' : 'No transcript for this line.';
       const note = tu.note && tu.x ? `<span class="note">${esc(tu.note)}</span>` : '';
       const add = selectable(g, i) ? `<button type="button" class="add-btn" data-i="${i}"></button>` : '';
       rows.push(`<li class="turn ${tu.s === 'P' ? 'p' : 'c'}" data-i="${i}"><button type="button" class="time-btn" data-i="${i}">${fmt(tu.t)}<span class="sr">, play from here</span></button><div class="line"><span class="who">${esc(whoOf(g, tu))}</span><span class="txt${tu.x ? '' : ' missing'}">${txt}</span>${note}<span class="also"></span></div>${add}</li>`);
@@ -1230,6 +1210,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
       (st.sel[p] || []).forEach((e) => { if (isLine(e)) (others[e] = others[e] || []).push(+p + 1); });
     });
     $('tr-list').classList.toggle('tools-off', !toolsOn());
+    document.querySelector('.watch').classList.toggle('nudge', toolsOn() && (st.sel[act] || []).length < needed(st.answers[act]));
     $('tr-list').querySelectorAll('.turn').forEach((li) => {
       const i = +li.dataset.i, on = mine.has(i);
       li.classList.toggle('sel', on);
@@ -1261,7 +1242,6 @@ h1, h2, h3 { letter-spacing: -0.011em; }
   function loadMedia() {
     const g = G();
     $('screen').classList.toggle('audio', !g.media || g.media.kind === 'audio');
-    $('rule').textContent = 'If you pick 2 to 5, add at least one example: a line the participant said, ' + (isVideo() ? 'a clip of them speaking, or a screenshot of the video.' : 'or a clip of them speaking.');
     $('play').disabled = !g.media;
     if (loadedCode === g.code) return;
     loadedCode = g.code; fixingLength = false;
@@ -1426,13 +1406,13 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     if (list.length) {
       html += `<span class="lbl">Your examples</span><ol class="quotes">${list.map((e, k) => `<li><button type="button" class="go" data-k="${k}" data-key="go-${evKey(e)}">${evLabel(g, e)}<span class="sr">${isShot(e) ? ', show this moment' : ', play this example'}</span></button><span class="q${isShot(e) ? ' qs' : ''}">${evHtml(g, e)}</span>${st.submitted ? '<span></span>' : `<button type="button" class="x" data-k="${k}" data-key="x-${evKey(e)}" aria-label="Remove ${evSpoken(g, e)} from question ${pos + 1}">${ICON.x}</button>`}</li>`).join('')}</ol>`;
     }
-    if (v === '1' && !list.length) html += stash[S.cur + ':' + pos] ? '<p class="hint quiet">No example needed for 1. Your examples come back if you pick 2 to 5 again.</p>' : '<p class="hint quiet">No example needed for 1.</p>';
-    else if (v && list.length < needed(v)) html += `<p class="hint">Add an example: press Add next to a participant line in the transcript. If it's more about how they said it, like their tone, go to where the moment starts and press Add a video clip under the video.${isVideo() ? " If it's something you can see, like their expression or posture, pause on that moment and press Add a screenshot." : ''}</p>`;
+    if (v === '1' && !list.length) html += stash[S.cur + ':' + pos] ? '<p class="hint quiet">No example needed for 1, and your examples come back if you pick 2 to 5 again.</p>' : '<p class="hint quiet">No example needed for 1.</p>';
+    else if (v && list.length < needed(v)) html += '<p class="hint">Press <b class="key">Add</b> next to a line the participant said, or go to a moment in the recording and press <b class="key">Add a video clip</b>.</p>';
     if (questionDone(pos) && !st.submitted) {
       const nxt = nextOpenQuestion(pos);
       html += nxt >= 0
         ? `<div><button class="btn next-q" type="button" data-key="next-q" data-to="${nxt}">Next question</button></div>`
-        : '<p class="hint quiet">All questions are answered. Press Review answers below.</p>';
+        : '<p class="hint quiet">Every question is answered, so press Review answers below.</p>';
     }
     box.innerHTML = html;
     box.hidden = !html;
@@ -1539,7 +1519,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     $('rv-error').hidden = true;
     if (mode === 'review') {
       $('rv-h').innerHTML = `Recording ${i + 1}${ofN()}: check your answers`;
-      $('rv-intro').textContent = "When they look right, press Submit answers at the bottom. You can't change them after you submit.";
+      $('rv-intro').textContent = "Press Submit answers at the bottom when these look right, because you can't change them afterwards.";
       $('better').value = st.better; $('notable').value = st.notable;
       $('rv-back').innerHTML = ICON.back + `<span>Back to recording ${i + 1}</span>`;
       $('rv-back').dataset.go = 'stage';
@@ -1559,7 +1539,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
       $('rv-next').addEventListener('click', (ev) => openStage(+ev.currentTarget.dataset.i));
     } else {
       $('rv-h').textContent = allDoneTitle();
-      $('rv-done').innerHTML = `<div class="card done-card"><p>Your completion code:</p><div class="code-row"><span class="code" id="rvdone-code">${COMPLETION_CODE}</span><button class="btn" type="button" id="rvdone-copy">Copy code</button></div><p>Paste it into CloudResearch Connect to finish.</p><p class="copy-help" id="rvdone-help" hidden></p></div>` + (MORE ? `<div class="card done-card"><p>Have time for more? You can rate another set of recordings.</p><button class="btn" type="button" id="rv-more">Rate more recordings</button><p class="err" id="rv-more-err" role="alert" hidden></p></div>` : '');
+      $('rv-done').innerHTML = `<div class="card done-card"><p>Your completion code:</p><div class="code-row"><span class="code" id="rvdone-code">${COMPLETION_CODE}</span><button class="btn" type="button" id="rvdone-copy">Copy code</button></div><p>Paste it into CloudResearch Connect to finish.</p><p class="copy-help" id="rvdone-help" hidden></p></div>` + (MORE ? `<div class="card done-card"><p>Have time for more?</p><button class="btn" type="button" id="rv-more">Rate more recordings</button><p class="err" id="rv-more-err" role="alert" hidden></p></div>` : '');
       $('rvdone-copy').addEventListener('click', (ev) => copyCode(ev.currentTarget, $('rvdone-code'), $('rvdone-help')));
       if (MORE) $('rv-more').addEventListener('click', moreRecordings);
     }
@@ -1661,11 +1641,11 @@ h1, h2, h3 { letter-spacing: -0.011em; }
 
   /* ---------- First-run tour: five short steps that point at the real screen ---------- */
   const TOUR = [
-    { target: '.player', title: 'Watch the conversation', body: (N > 1 ? `You'll rate ${WORDS[N] || N} recordings, one at a time. ` : '') + "Press Play or click the video to start. The diamonds on the bar show each time the participant speaks. Click one, or anywhere on the bar, to jump there." },
-    { target: '.transcript', title: 'Follow along in the transcript', body: "Every line appears here with the time it was said. Click a time to play from that line. The participant is the person you're rating, and the other speakers are characters." },
-    { target: '#items', title: 'Answer one question at a time', body: 'Pick how often the participant did each thing, from 1 (Never) to 5 (Consistently). When a question is done, press Next question.' },
-    { target: '.watch', title: 'Add an example for scores of 2 to 5', body: "Once you pick 2 to 5, show where you saw it. Press Add next to something the participant said. If it's more about how they said it, like their tone or a pause, go to where the moment starts, press Add a video clip, then End clip. If it's something you can see, like their expression, pause on it and press Add a screenshot.", demo: true },
-    { target: '.submit-row', title: 'Review, then submit', body: 'When every question has a score and the examples it needs, press Review answers to check your work before you submit. ' + (N > 1 ? `Recordings open one at a time, and your completion code appears after recording ${N}.` : 'Your completion code appears after you submit.') },
+    { target: '.player', title: 'Watch the conversation', body: 'Press Play to watch, and click anywhere on the bar to jump; the diamonds mark each time the participant speaks.' },
+    { target: '.transcript', title: 'Follow along in the transcript', body: "Click a time to play from that line; the participant is the person you're rating, and everyone else is a character." },
+    { target: '#items', title: 'Answer one question at a time', body: 'Pick how often the participant did each thing, from 1 (Never) to 5 (Consistently), then press Next question.' },
+    { target: '.watch', title: 'Add an example for scores of 2 to 5', body: 'When you pick 2 to 5, show us where you saw it by pressing Add next to a line the participant said, or by going to a moment in the recording and pressing Add a video clip.', demo: true },
+    { target: '.submit-row', title: 'Review, then submit', body: 'Once every question is answered, press Review answers to check and submit, and your completion code appears ' + (N > 1 ? `after recording ${N}.` : 'right after.') },
   ];
   const tour = $('tour');
   let tourStep = 0;
@@ -1701,7 +1681,7 @@ h1, h2, h3 { letter-spacing: -0.011em; }
     $('tour-count').textContent = `${tourStep + 1} of ${TOUR.length}`;
     const demo = $('tour-demo');
     demo.hidden = !step.demo;
-    demo.innerHTML = step.demo ? `<span class="add-btn">${ICON.plus}<span>Add</span></span><span class="btn markb">${ICON.shot}<span>Add a screenshot</span></span><span class="btn markb">${ICON.clip}<span>Add a video clip</span></span>` : '';
+    demo.innerHTML = step.demo ? `<span class="add-btn">${ICON.plus}<span>Add</span></span><span class="btn markb">${ICON.clip}<span>Add a video clip</span></span>` : '';
     $('tour-back').hidden = tourStep === 0;
     $('tour-next').textContent = last ? 'Start rating' : 'Next';
     showTarget();
